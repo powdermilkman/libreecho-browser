@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+
+- Reddit pages are read from old.reddit.com, which sends the whole page
+  (25 posts) at once with the same sign-in; the new site sends only a few
+  and loads the rest while scrolling.
+
 ## 0.1.4
 
 - Feeds are read whole. A page with many articles (Reddit's front page,

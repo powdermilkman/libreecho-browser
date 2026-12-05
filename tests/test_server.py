@@ -91,3 +91,10 @@ def test_token_is_kept(tmp_path, monkeypatch):
     first = server.api_token()
     assert len(first) > 30
     assert server.api_token() == first
+
+
+def test_reddit_is_read_from_old_reddit():
+    assert server.reading_url("https://www.reddit.com/") == "https://old.reddit.com/"
+    assert server.reading_url("https://reddit.com/r/aww/top") == "https://old.reddit.com/r/aww/top"
+    assert server.reading_url("https://www.reddit.com/media?url=x") == "https://www.reddit.com/media?url=x"
+    assert server.reading_url("https://example.com/") == "https://example.com/"

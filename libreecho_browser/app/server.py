@@ -79,6 +79,22 @@ SEARCH_JS = r"""
 """
 
 
+REDDIT_HOSTS = {"reddit.com", "www.reddit.com", "new.reddit.com"}
+
+
+def reading_url(url: str) -> str:
+    """The address to read a page at, for sites with a lighter version.
+
+    Reddit's new site sends only a few posts and loads the rest as it is
+    scrolled; old.reddit.com sends the whole page (25 posts) as plain HTML,
+    with the same sign-in.
+    """
+    parts = urlparse(url)
+    if (parts.hostname or "").lower() in REDDIT_HOSTS and not parts.path.startswith(("/media", "/gallery")):
+        return parts._replace(netloc="old.reddit.com").geturl()
+    return url
+
+
 class Refused(Exception):
     """A request the API won't do; the message is safe to show."""
 
@@ -153,7 +169,7 @@ class Reader:
         url = check_url(url, self.allow_local)
         max_chars = max(500, min(int(max_chars or TEXT_DEFAULT), TEXT_MAX))
         async with self._slots, Tab(self.browser) as tab:
-            await tab.goto(url)
+            await tab.goto(reading_url(url))
             final = await tab.evaluate("location.href")
             try:
                 check_url(final, self.allow_local)
