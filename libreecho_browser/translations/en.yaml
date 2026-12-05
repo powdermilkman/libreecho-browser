@@ -1,0 +1,10 @@
+configuration:
+  allow_local_addresses:
+    name: Allow local network addresses
+    description: >-
+      Let the assistant read pages on your own network (192.168.x.x and the
+      like), such as a router's status page. Off by default, so a web page
+      can't point the assistant at devices in your home.
+  screen:
+    name: Screen size
+    description: Size of the browser's screen in the live view, e.g. 1280x800.
