@@ -135,7 +135,11 @@ class Tab:
         made = await self.browser.send(
             "Target.createTarget", {"url": "about:blank", "background": True}
         )
-        self.target_id = made["targetId"]
+        return await self.adopt(made["targetId"])
+
+    async def adopt(self, target_id: str) -> Tab:
+        """Take over an existing tab (e.g. one a page opened)."""
+        self.target_id = target_id
         attached = await self.browser.send(
             "Target.attachToTarget", {"targetId": self.target_id, "flatten": True}
         )
@@ -153,6 +157,14 @@ class Tab:
 
     async def send(self, method: str, params: dict | None = None, timeout: float = 30) -> dict:
         return await self.browser.send(method, params, self.session_id, timeout)
+
+    async def opened(self) -> list[str]:
+        """Tabs this tab's page opened (links to new tabs, window.open)."""
+        targets = (await self.browser.send("Target.getTargets"))["targetInfos"]
+        return [
+            t["targetId"] for t in targets
+            if t["type"] == "page" and t.get("openerId") == self.target_id
+        ]
 
     async def goto(
         self, url: str, timeout: float = 25, settle: float = 12.0, quiet: float = 0.8
@@ -249,10 +261,13 @@ class Tab:
             except CDPError:
                 pass
 
-    async def evaluate(self, expression: str) -> Any:
+    async def evaluate(self, expression: str, user_gesture: bool = False) -> Any:
+        """Run a script in the page. ``user_gesture`` lets it do what only a
+        person's click may, like open a link in a new tab."""
         result = await self.send(
             "Runtime.evaluate",
-            {"expression": expression, "returnByValue": True, "awaitPromise": True},
+            {"expression": expression, "returnByValue": True, "awaitPromise": True,
+             "userGesture": user_gesture},
         )
         if "exceptionDetails" in result:
             raise CDPError(result["exceptionDetails"].get("text", "script error"))

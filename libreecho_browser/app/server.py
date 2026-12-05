@@ -33,6 +33,7 @@ from aiohttp import ClientSession, WSMsgType, web
 
 from browse import Refused, Sessions
 from cdp import Browser, CDPError, Tab
+from pagejs import DEEP
 
 _LOGGER = logging.getLogger("libreecho_browser")
 
@@ -51,23 +52,27 @@ PARALLEL_READS = 2
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:(?!\d)")
 SEARCH_URL = os.environ.get("LEB_SEARCH_URL", "https://html.duckduckgo.com/html/?q=")
 
-EXTRACT_JS = r"""
+EXTRACT_JS = DEEP + r"""
 (() => {
+  // An open pop-up (a receipt, a details box) is what the person is looking
+  // at: it comes first.
+  const popups = __leb.dialogs().map(d => __leb.text(d)).filter(Boolean);
   // One article is the page's story; several (a feed, search results) are
   // read together from the main area.
   const articles = document.querySelectorAll('article');
   const main = document.querySelector('main') || document.querySelector('[role=main]');
   let root = (articles.length === 1 ? articles[0] : null) || main || document.body;
-  if (!root) return {title: document.title, text: ''};
+  if (!root) return {title: document.title, text: popups.join('\n\n')};
   const words = e => (e && e.innerText || '').trim().length;
   if (root !== document.body && words(root) < 200 && words(document.body) > 2 * words(root)) {
     root = document.body;  // the "main" part was only a small piece
   }
   root.querySelectorAll(
-    'script,style,noscript,template,nav,footer,aside,form,svg,iframe,dialog,'
-    + '[aria-hidden=true],[role=navigation],[role=banner],[role=contentinfo]'
+    'script,style,noscript,template,nav,footer,aside,form,svg,dialog,[role=dialog],'
+    + '[role=alertdialog],[aria-modal=true],[role=navigation],[role=banner],[role=contentinfo]'
   ).forEach(e => e.remove());
-  const text = (root.innerText || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
+  let text = __leb.text(root);
+  if (popups.length) text = 'Open pop-up:\n' + popups.join('\n\n') + '\n\nPage behind it:\n' + text;
   const desc = document.querySelector('meta[name=description]');
   return {title: document.title, description: desc ? desc.content : '', text};
 })()

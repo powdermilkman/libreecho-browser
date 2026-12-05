@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1
+
+- Open pop-ups (receipts, details boxes, dialogs) are read first, and their
+  buttons are listed first. Reading a page no longer drops a pop-up, or the
+  page behind one that hides itself from screen readers while it is open.
+- Text and controls inside web components (shadow DOM) and same-site frames
+  are read too.
+- A click that opens a new tab (like "View receipt" in a new window) carries
+  the page session on in that tab. Clicks now count as a person's click, so
+  sites let them open tabs.
+
 ## 0.2.0
 
 - Page sessions: the assistant can work through a page step by step (click,

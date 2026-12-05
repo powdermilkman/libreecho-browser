@@ -21,6 +21,7 @@ import time
 from typing import Any, Callable
 
 from cdp import Browser, CDPError, Tab
+from pagejs import DEEP
 
 IDLE = 600
 MAX_SESSIONS = 3
@@ -35,15 +36,20 @@ RISKY_RE = re.compile(
     re.I,
 )
 
-SNAPSHOT_JS = r"""
+SNAPSHOT_JS = DEEP + r"""
 (() => {
   const sel = 'a[href],button,input:not([type=hidden]),select,textarea,summary,'
     + '[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=option],'
     + '[role=switch],[role=combobox],[contenteditable=true]';
-  document.querySelectorAll('[data-leb-ref]').forEach(e => e.removeAttribute('data-leb-ref'));
+  __leb.all('[data-leb-ref]').forEach(e => e.removeAttribute('data-leb-ref'));
   const out = [];
   let n = 0;
-  for (const el of document.querySelectorAll(sel)) {
+  // Controls in an open pop-up first: they're what the person can use now.
+  const popups = __leb.dialogs();
+  const seen = new Set();
+  const candidates = [...popups.flatMap(d => __leb.all(sel, d)), ...__leb.all(sel)]
+    .filter(el => !seen.has(el) && seen.add(el));
+  for (const el of candidates) {
     const r = el.getBoundingClientRect();
     const st = getComputedStyle(el);
     if (r.width < 2 || r.height < 2 || st.visibility === 'hidden' || st.display === 'none') continue;
@@ -72,11 +78,16 @@ SNAPSHOT_JS = r"""
     if (kind === 'select') item.options = [...el.options].slice(0, 20).map(o => o.text.trim());
     if (type === 'checkbox' || type === 'radio') item.checked = el.checked;
     if (r.bottom < 0 || r.top > innerHeight) item.offscreen = true;
+    if (popups.some(d => d.contains(el))) item.popup = true;
     out.push(item);
     if (n >= 150) break;
   }
-  const text = (document.body ? document.body.innerText : '')
-    .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  let text = document.body ? __leb.text(document.body) : '';
+  if (popups.length) {
+    const shown = popups.map(d => __leb.text(d));
+    for (const t of shown) text = text.replace(t, '');
+    text = 'Open pop-up:\n' + shown.join('\n\n') + '\n\nPage behind it:\n' + text.trim();
+  }
   return {url: location.href, title: document.title, elements: out, text,
     scroll: {y: Math.round(scrollY), height: document.documentElement.scrollHeight, view: innerHeight}};
 })()
@@ -84,7 +95,7 @@ SNAPSHOT_JS = r"""
 
 INSPECT_JS = r"""
 (ref => {
-  const el = document.querySelector('[data-leb-ref="' + ref + '"]');
+  const el = __leb.all('[data-leb-ref="' + ref + '"]')[0];
   if (!el) return null;
   el.scrollIntoView({block: 'center', inline: 'center'});
   const r = el.getBoundingClientRect();
@@ -128,7 +139,7 @@ CLICK_JS = r"""
   e.dispatchEvent(new MouseEvent('mouseup', at));
   e.click();
   return true;
-})(document.querySelector('[data-leb-ref="%d"]'))
+})(__leb.all('[data-leb-ref="%d"]')[0])
 """
 
 
@@ -221,7 +232,7 @@ class Sessions:
             ref = int(data.get("ref"))
         except (TypeError, ValueError):
             raise Refused("Name the control by its ref number") from None
-        info = await tab.evaluate(f"({INSPECT_JS})({ref})")
+        info = await tab.evaluate(f"{DEEP}({INSPECT_JS})({ref})")
         if not info:
             raise Refused(f"There is no control {ref} on the page now; look at the new list")
         enter = data.get("enter") is True
@@ -246,34 +257,54 @@ class Sessions:
         if action == "click":
             # Mouse events through the protocol wait for a frame, which a
             # background tab doesn't draw: press it from the page instead.
-            await tab.run(lambda: tab.evaluate(CLICK_JS % ref), settle=10)
+            before = set(await tab.opened())
+            await tab.run(lambda: tab.evaluate(DEEP + CLICK_JS % ref, user_gesture=True), settle=10)
+            await self._follow(session, before)
         elif action == "type":
             text = str(data.get("text", ""))[:TYPE_MAX]
 
             async def typing() -> None:
                 await tab.evaluate(
-                    f"(e => {{ e.focus(); if (e.select) e.select(); "
+                    DEEP + f"(e => {{ e.focus(); if (e.select) e.select(); "
                     f"else document.execCommand('selectAll'); }})"
-                    f"(document.querySelector('[data-leb-ref=\"{ref}\"]'))"
+                    f"(__leb.all('[data-leb-ref=\"{ref}\"]')[0])"
                 )
                 await tab.send("Input.insertText", {"text": text})
                 if enter:
                     await tab.key("Enter", 13, "\r")
 
+            before = set(await tab.opened())
             await tab.run(typing, settle=10 if enter else 3)
+            if enter:
+                await self._follow(session, before)
         else:
             option = json.dumps(str(data.get("option", "")))
             chosen = await tab.evaluate(
-                f"(e => {{ const o = [...e.options].find(o => o.text.trim() === {option}"
+                DEEP + f"(e => {{ const o = [...e.options].find(o => o.text.trim() === {option}"
                 f" || o.value === {option}); if (!o) return false; e.value = o.value;"
                 f" e.dispatchEvent(new Event('input', {{bubbles: true}}));"
                 f" e.dispatchEvent(new Event('change', {{bubbles: true}})); return true; }})"
-                f"(document.querySelector('[data-leb-ref=\"{ref}\"]'))"
+                f"(__leb.all('[data-leb-ref=\"{ref}\"]')[0])"
             )
             if not chosen:
                 raise Refused(f"Control {ref} has no option {data.get('option')!r}")
             await tab.run(lambda: asyncio.sleep(0), timeout=5, settle=5)
         return None
+
+    async def _follow(self, session: Session, before: set[str]) -> None:
+        """If the step opened a new tab (a receipt, a details page), carry on there."""
+        new = [t for t in await session.tab.opened() if t not in before]
+        if not new:
+            return
+        old = session.tab
+        tab = await Tab(self.browser).adopt(new[-1])
+        session.tab = tab
+        try:
+            loading = await tab.evaluate("document.readyState") != "complete"
+            await tab.run(lambda: asyncio.sleep(0), timeout=15, settle=8, expect_load=loading)
+        except CDPError:
+            pass
+        await old.__aexit__(None, None, None)
 
     async def _answer(self, session: Session) -> dict[str, Any]:
         page = await session.tab.evaluate(SNAPSHOT_JS) or {}
