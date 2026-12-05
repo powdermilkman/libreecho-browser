@@ -275,10 +275,10 @@ def make_ingress(vnc_port: int, only_from: str | None) -> web.Application:
 
     async def index(request: web.Request) -> web.Response:
         prefix = request.headers.get("X-Ingress-Path", "").rstrip("/")
-        ws_path = f"{prefix}/websockify".lstrip("/")
+        # noVNC resolves "path" against the page's own address, so a relative
+        # "websockify" lands under the ingress prefix.
         raise web.HTTPFound(
-            f"{prefix}/vnc.html?autoconnect=1&resize=scale&reconnect=1&show_dot=1"
-            f"&path={quote_plus(ws_path)}"
+            f"{prefix}/vnc.html?autoconnect=1&resize=scale&reconnect=1&show_dot=1&path=websockify"
         )
 
     async def websockify(request: web.Request) -> web.WebSocketResponse:
@@ -310,7 +310,12 @@ def make_ingress(vnc_port: int, only_from: str | None) -> web.Application:
         return ws
 
     app = web.Application(middlewares=[ingress_only])
-    app.add_routes([web.get("/", index), web.get("/websockify", websockify)])
+    app.add_routes([
+        web.get("/", index),
+        web.get("/websockify", websockify),
+        # Older noVNC builds resolve the path from the site root instead.
+        web.get(r"/{prefix:.*}/websockify", websockify),
+    ])
     if NOVNC.is_dir():
         app.router.add_static("/", NOVNC)
     return app

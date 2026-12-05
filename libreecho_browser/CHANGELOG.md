@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- The live view in the sidebar connects (its websocket address doubled the
+  ingress prefix).
+
 ## 0.1.1
 
 - Home Assistant now finds the browser by itself: the start script gets the

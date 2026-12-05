@@ -83,7 +83,7 @@ async def test_ingress_only_from_the_proxy_and_redirects_into_novnc(aiohttp_clie
     assert resp.status == 302
     location = resp.headers["Location"]
     assert location.startswith("/api/hassio_ingress/abc/vnc.html?")
-    assert location.endswith("path=api/hassio_ingress/abc/websockify")
+    assert location.endswith("path=websockify")
 
 
 def test_token_is_kept(tmp_path, monkeypatch):
