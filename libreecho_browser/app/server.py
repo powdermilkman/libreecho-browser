@@ -50,9 +50,16 @@ SEARCH_URL = os.environ.get("LEB_SEARCH_URL", "https://html.duckduckgo.com/html/
 
 EXTRACT_JS = r"""
 (() => {
-  const root = document.querySelector('article') || document.querySelector('main')
-    || document.querySelector('[role=main]') || document.body;
+  // One article is the page's story; several (a feed, search results) are
+  // read together from the main area.
+  const articles = document.querySelectorAll('article');
+  const main = document.querySelector('main') || document.querySelector('[role=main]');
+  let root = (articles.length === 1 ? articles[0] : null) || main || document.body;
   if (!root) return {title: document.title, text: ''};
+  const words = e => (e && e.innerText || '').trim().length;
+  if (root !== document.body && words(root) < 200 && words(document.body) > 2 * words(root)) {
+    root = document.body;  // the "main" part was only a small piece
+  }
   root.querySelectorAll(
     'script,style,noscript,template,nav,footer,aside,form,svg,iframe,dialog,'
     + '[aria-hidden=true],[role=navigation],[role=banner],[role=contentinfo]'

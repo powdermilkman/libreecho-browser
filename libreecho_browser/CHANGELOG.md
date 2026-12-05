@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+- Feeds are read whole. A page with many articles (Reddit's front page,
+  news lists, search results) was read as only its first article; now the
+  main area is read, and the whole page when the main area is tiny.
+
 ## 0.1.3
 
 - Pages are read once they have really finished: after the load event the
