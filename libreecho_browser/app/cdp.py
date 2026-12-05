@@ -14,6 +14,10 @@ from typing import Any
 import aiohttp
 
 
+STABLE = 1.5
+STABLE_SHORT = 4.0
+
+
 class CDPError(Exception):
     pass
 
@@ -150,24 +154,77 @@ class Tab:
     async def send(self, method: str, params: dict | None = None, timeout: float = 30) -> dict:
         return await self.browser.send(method, params, self.session_id, timeout)
 
-    async def goto(self, url: str, timeout: float = 25, settle: float = 1.0) -> None:
-        """Navigate and wait for the load event (or the timeout), then let scripts settle."""
+    async def goto(
+        self, url: str, timeout: float = 25, settle: float = 12.0, quiet: float = 0.8
+    ) -> None:
+        """Navigate, then wait until the page has really finished.
+
+        Many pages fill in their text with scripts after the load event, so
+        after it this waits until no request has been in flight for ``quiet``
+        seconds and the page's text has stayed the same for a while (longer
+        when there is hardly any text yet), for at most
+        ``settle`` seconds more. Long-lived connections (websockets, event
+        streams) and requests open for over 5 seconds don't count.
+        """
         assert self.events is not None
         while not self.events.empty():
             self.events.get_nowait()
+        await self.send("Network.enable")
+        loop = asyncio.get_running_loop()
+        inflight: dict[str, float] = {}
+        state = {"loaded": False, "last": loop.time()}
+
+        def handle(event: dict) -> None:
+            method, params = event["method"], event.get("params", {})
+            if method == "Page.loadEventFired":
+                state["loaded"] = True
+            elif method == "Network.requestWillBeSent":
+                if params.get("type") not in ("WebSocket", "EventSource"):
+                    inflight[params["requestId"]] = loop.time()
+                    state["last"] = loop.time()
+            elif method in ("Network.loadingFinished", "Network.loadingFailed"):
+                if inflight.pop(params.get("requestId"), None) is not None:
+                    state["last"] = loop.time()
+
+        async def pump(until: float) -> None:
+            while (left := until - loop.time()) > 0:
+                try:
+                    handle(await asyncio.wait_for(self.events.get(), left))
+                except TimeoutError:
+                    return
+
         result = await self.send("Page.navigate", {"url": url})
         if result.get("errorText"):
             raise CDPError(f"Could not open the page: {result['errorText']}")
-        loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout
-        while (left := deadline - loop.time()) > 0:
+        while not state["loaded"] and loop.time() < deadline:
+            await pump(min(deadline, loop.time() + 0.25))
+        cap = min(deadline + settle, loop.time() + settle)
+        previous, since = None, loop.time()
+        while loop.time() < cap:
+            await pump(min(cap, loop.time() + 0.4))
+            now = loop.time()
             try:
-                event = await asyncio.wait_for(self.events.get(), left)
-            except TimeoutError:
-                break
-            if event["method"] == "Page.loadEventFired":
-                break
-        await asyncio.sleep(settle)
+                text = await self.evaluate(
+                    "document.body ? document.body.innerText : ''"
+                ) or ""
+            except CDPError:
+                text = ""
+            if text != previous:
+                previous, since = text, now
+                continue
+            busy = [t for t in inflight.values() if now - t < 5]
+            if busy or now - state["last"] < quiet:
+                continue
+            # Scripts often fill a page in after a timer, with no request to
+            # watch: the text must stay the same for a while, longer when
+            # there is hardly any (a "Loading..." placeholder).
+            if now - since >= (STABLE_SHORT if len(text.strip()) < 300 else STABLE):
+                return
+        try:
+            await self.send("Network.disable")
+        except CDPError:
+            pass
 
     async def evaluate(self, expression: str) -> Any:
         result = await self.send(

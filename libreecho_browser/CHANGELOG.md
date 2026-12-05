@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+- Pages are read once they have really finished: after the load event the
+  browser waits until no requests are in flight and the text has stopped
+  changing (longer while there is hardly any text, like a "Loading..."
+  placeholder), for at most 12 seconds more. Pages that fill themselves in
+  with scripts are no longer read half-empty.
+
 ## 0.1.2
 
 - The live view in the sidebar connects (its websocket address doubled the

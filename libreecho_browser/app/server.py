@@ -167,7 +167,7 @@ class Reader:
         if not query:
             raise Refused("Nothing to search for")
         async with self._slots, Tab(self.browser) as tab:
-            await tab.goto(SEARCH_URL + quote_plus(query), settle=0.3)
+            await tab.goto(SEARCH_URL + quote_plus(query), settle=3)
             found = await tab.evaluate(SEARCH_JS) or []
         results = []
         for item in found:
