@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- Home Assistant now finds the browser by itself: the start script gets the
+  Supervisor token (it ran without it, so discovery was skipped).
+- Quieter log: Chromium's harmless D-Bus messages are no longer shown.
+
 ## 0.1.0
 
 - First version: Chromium with a saved profile, live view in the sidebar,

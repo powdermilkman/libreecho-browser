@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/with-contenv bash
 # Starts the virtual screen, the browser, the VNC server for the live view and
 # the API. If any of them stops, the add-on stops, and the Supervisor's
 # watchdog (or the person) starts it again.
@@ -30,6 +30,7 @@ chromium \
     --disable-dev-shm-usage \
     --disable-gpu \
     --password-store=basic \
+    --log-level=3 \
     --window-position=0,0 \
     --window-size="${WIDTH},${HEIGHT}" \
     about:blank &
