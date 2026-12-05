@@ -87,12 +87,16 @@ def reading_url(url: str) -> str:
 
     Reddit's new site sends only a few posts and loads the rest as it is
     scrolled; old.reddit.com sends the whole page (25 posts) as plain HTML,
-    with the same sign-in.
+    with the same sign-in, but only to someone signed in: when it shows a
+    wall instead (LIGHTER_OK_JS), the page is read from the new site.
     """
     parts = urlparse(url)
     if (parts.hostname or "").lower() in REDDIT_HOSTS and not parts.path.startswith(("/media", "/gallery")):
         return parts._replace(netloc="old.reddit.com").geturl()
     return url
+
+
+LIGHTER_OK_JS = "document.querySelectorAll('#siteTable .thing').length >= 3"
 
 
 class Refused(Exception):
@@ -169,7 +173,14 @@ class Reader:
         url = check_url(url, self.allow_local)
         max_chars = max(500, min(int(max_chars or TEXT_DEFAULT), TEXT_MAX))
         async with self._slots, Tab(self.browser) as tab:
-            await tab.goto(reading_url(url))
+            lighter = reading_url(url)
+            if lighter != url:
+                await tab.goto(lighter)
+                if not await tab.evaluate(LIGHTER_OK_JS):
+                    # Not signed in: the lighter site shows a wall instead.
+                    await tab.goto(url)
+            else:
+                await tab.goto(url)
             final = await tab.evaluate("location.href")
             try:
                 check_url(final, self.allow_local)

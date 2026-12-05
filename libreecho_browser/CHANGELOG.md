@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+
+- old.reddit.com only shows its posts to someone signed in. When it shows
+  a wall instead, the page is read from the new site (fewer posts).
+
 ## 0.1.5
 
 - Reddit pages are read from old.reddit.com, which sends the whole page
