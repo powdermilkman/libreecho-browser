@@ -58,7 +58,7 @@ async def test_api_needs_the_token(aiohttp_client):
     assert (await client.get("/api/health", headers={"Authorization": "Bearer nope"})).status == 401
     resp = await client.get("/api/health", headers={"Authorization": "Bearer secret"})
     assert resp.status == 200
-    assert (await resp.json())["api"] == 1
+    assert (await resp.json())["api"] == 2
 
 
 async def test_api_read_and_refusals(aiohttp_client):

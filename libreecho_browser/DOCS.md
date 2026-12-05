@@ -23,8 +23,16 @@ add-on's own browser profile, which is saved with the add-on and its backups.
 - **See or open the visible page**: "open the parcel tracker login on the
   browser" puts the page on the sidebar's screen for you to sign in.
 
-It reads and navigates only. It never types, clicks, fills in or submits
-anything, so a page can't get it to buy, post or send something.
+- **Work through a page** (household members only): for tasks that take a
+  few steps, the assistant can click, type in boxes, choose from lists,
+  scroll and go back, in a background tab that stays open for 10 minutes.
+
+Anything that would send something off (posting a form, or a button like
+Buy, Add to cart, Send, Post, Delete, Subscribe) is held until you say yes:
+the assistant tells you what it would do and asks, and the integration only
+accepts the yes in a new request from you, so a web page can't talk it into
+one. Passwords, one-time codes and card details are never typed by the
+assistant: it opens the page on the sidebar's screen for you to type them.
 
 ## Options
 

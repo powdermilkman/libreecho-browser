@@ -1,5 +1,5 @@
 name: LibreEcho Browser
-version: "0.1.6"
+version: "0.2.0"
 slug: libreecho_browser
 description: A web browser your LibreEcho assistant can read pages with. Sign in to sites from the sidebar.
 url: https://github.com/powdermilkman/libreecho-browser

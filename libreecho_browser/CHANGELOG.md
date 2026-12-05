@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+- Page sessions: the assistant can work through a page step by step (click,
+  type, choose, scroll, back). Each answer lists the page's controls by
+  number. Steps that would send something off are held until the person
+  says yes; passwords and card details are refused.
+- Clicks are pressed from inside the page, since a background tab draws no
+  frames for protocol mouse events. Going back to a cached page no longer
+  waits for a load event that never comes.
+
 ## 0.1.6
 
 - old.reddit.com only shows its posts to someone signed in. When it shows

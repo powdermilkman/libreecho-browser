@@ -7,10 +7,12 @@ Two listeners:
   the Home Assistant sidebar, at home or away.
 - **API (8100)**, on the internal add-on network, for the LibreEcho
   integration, with a bearer token: read a page, search the web, see what the
-  visible tab shows, open a page in the visible tab.
+  visible tab shows, open a page in the visible tab, and page sessions that
+  click, type, choose and scroll step by step (browse.py).
 
-The API reads and navigates only. It never types, clicks or submits, so a page
-can't be made to buy, post or send anything through it.
+A step that would send something off (post a form, "Buy", "Send", "Delete")
+is only done when the request says it was confirmed, and passwords and card
+details are never typed through the API.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from urllib.parse import parse_qs, quote_plus, urlparse
 
 from aiohttp import ClientSession, WSMsgType, web
 
+from browse import Refused, Sessions
 from cdp import Browser, CDPError, Tab
 
 _LOGGER = logging.getLogger("libreecho_browser")
@@ -99,10 +102,6 @@ def reading_url(url: str) -> str:
 LIGHTER_OK_JS = "document.querySelectorAll('#siteTable .thing').length >= 3"
 
 
-class Refused(Exception):
-    """A request the API won't do; the message is safe to show."""
-
-
 def options() -> dict[str, Any]:
     try:
         return json.loads((DATA / "options.json").read_text())
@@ -168,6 +167,7 @@ class Reader:
         self.browser = browser
         self.allow_local = allow_local
         self._slots = asyncio.Semaphore(PARALLEL_READS)
+        self.sessions = Sessions(browser, lambda url: check_url(url, allow_local))
 
     async def read(self, url: str, max_chars: int = TEXT_DEFAULT) -> dict[str, Any]:
         url = check_url(url, self.allow_local)
@@ -268,7 +268,7 @@ def make_api(reader: Reader, token: str) -> web.Application:
     async def health(request: web.Request) -> web.Response:
         await reader.browser.connect(timeout=5)
         return web.json_response(
-            {"ok": True, "browser": reader.browser.version.get("Browser", ""), "api": 1}
+            {"ok": True, "browser": reader.browser.version.get("Browser", ""), "api": 2}
         )
 
     async def read(request: web.Request) -> web.Response:
@@ -286,6 +286,18 @@ def make_api(reader: Reader, token: str) -> web.Application:
         data = await body(request)
         return web.json_response(await reader.open(data.get("url", "")))
 
+    async def browse(request: web.Request) -> web.Response:
+        data = await body(request)
+        return web.json_response(await reader.sessions.start(data.get("url", "")))
+
+    async def browse_step(request: web.Request) -> web.Response:
+        data = await body(request)
+        return web.json_response(await reader.sessions.step(data.get("session", ""), data))
+
+    async def browse_close(request: web.Request) -> web.Response:
+        data = await body(request)
+        return web.json_response({"closed": await reader.sessions.close(data.get("session", ""))})
+
     app = web.Application(middlewares=[auth], client_max_size=64 * 1024)
     app.add_routes([
         web.get("/api/health", health),
@@ -293,6 +305,9 @@ def make_api(reader: Reader, token: str) -> web.Application:
         web.post("/api/search", search),
         web.get("/api/current", current),
         web.post("/api/open", open_),
+        web.post("/api/browse", browse),
+        web.post("/api/browse/step", browse_step),
+        web.post("/api/browse/close", browse_close),
     ])
     return app
 
