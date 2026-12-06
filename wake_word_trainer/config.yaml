@@ -1,0 +1,26 @@
+name: Wake Word Trainer
+version: "0.1.0"
+slug: wake_word_trainer
+description: Train custom wake words (microWakeWord, openWakeWord) on this machine's CPU. Based on TaterTotterson's microWakeWord trainer.
+url: https://github.com/powdermilkman/libreecho-browser
+arch:
+  - amd64
+init: false
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:account-voice
+panel_title: Wake words
+panel_admin: true
+hassio_api: true
+ports:
+  8789/tcp: 8789
+ports_description:
+  8789/tcp: Trainer for Echos and satellites (clip uploads, model downloads)
+options:
+  voices: piper
+  low_priority: true
+schema:
+  public_url: url?
+  voices: list(piper|piper_pocket|hybrid)
+  low_priority: bool
+  hf_token: password?

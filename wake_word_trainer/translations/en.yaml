@@ -1,0 +1,15 @@
+configuration:
+  public_url:
+    name: Trainer address
+    description: Address Echos and satellites use to reach the trainer, e.g. http://192.168.1.10:8789. Leave empty to use Home Assistant's LAN address.
+  voices:
+    name: Voices for new words
+    description: piper is the fastest on a CPU. piper_pocket and hybrid add cloned and designed voices but take much longer.
+  low_priority:
+    name: Low priority
+    description: Run training at the lowest CPU and disk priority so Home Assistant stays responsive.
+  hf_token:
+    name: Hugging Face token
+    description: Only needed for Pocket cloned voices.
+network:
+  8789/tcp: Trainer for Echos and satellites

@@ -10,6 +10,10 @@ plugin uses to read pages and search.
 
 See [the add-on's documentation](libreecho_browser/DOCS.md).
 
+This repository also holds the **Wake Word Trainer** add-on
+(`wake_word_trainer/`): TaterTotterson's microWakeWord trainer, training on
+the CPU, in the sidebar. See [its documentation](wake_word_trainer/DOCS.md).
+
 ## How it fits together
 
 ```
